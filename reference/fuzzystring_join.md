@@ -19,6 +19,7 @@ fuzzystring_join(
   mode = "inner",
   ignore_case = FALSE,
   distance_col = NULL,
+  suffix = c(".x", ".y"),
   ...
 )
 
@@ -75,6 +76,11 @@ fuzzystring_anti_join(x, y, by = NULL, distance_col = NULL, ...)
   If not `NULL`, adds a column with this name containing the computed
   distance for each matched pair (or `NA` for unmatched rows in outer
   joins).
+
+- suffix:
+
+  Length-2 character vector of suffixes appended to overlapping column
+  names from `x` and `y`. Defaults to `c(".x", ".y")`.
 
 - ...:
 

@@ -18,6 +18,7 @@ fuzzystring_join_backend(
   multi_match_fun = NULL,
   index_match_fun = NULL,
   mode = "inner",
+  suffix = c(".x", ".y"),
   ...
 )
 ```
@@ -66,6 +67,11 @@ fuzzystring_join_backend(
 
   One of `"inner"`, `"left"`, `"right"`, `"full"`, `"semi"`, or
   `"anti"`.
+
+- suffix:
+
+  Length-2 character vector of suffixes appended to overlapping column
+  names from `x` and `y`. Defaults to `c(".x", ".y")`.
 
 - ...:
 

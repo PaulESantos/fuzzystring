@@ -2,9 +2,7 @@
 
 ## fuzzystring 0.0.6
 
-## fuzzystring 0.0.5
-
-CRAN release: 2026-03-28
+CRAN release: 2026-07-24
 
 - [`fuzzystring_join()`](https://paulesantos.github.io/fuzzystring/reference/fuzzystring_join.md)
   now validates join arguments before planning, prevents distance-column
@@ -16,6 +14,10 @@ CRAN release: 2026-03-28
   unavailable from `Suggests`.
 - Capitalized `Jaccard` in `DESCRIPTION` to avoid the incoming
   feasibility note.
+
+## fuzzystring 0.0.5
+
+CRAN release: 2026-03-28
 
 ## fuzzystring 0.0.4
 
