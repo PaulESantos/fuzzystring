@@ -1,5 +1,7 @@
 # Changelog
 
+## fuzzystring 0.0.7
+
 ## fuzzystring 0.0.6
 
 CRAN release: 2026-07-24
