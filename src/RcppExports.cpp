@@ -10,37 +10,51 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
-// bind_by_rowid_cpp
-SEXP bind_by_rowid_cpp(SEXP x_dt, SEXP y_dt, const IntegerVector& x_idx, const IntegerVector& y_idx, const CharacterVector& overlap);
-RcppExport SEXP _fuzzystring_bind_by_rowid_cpp(SEXP x_dtSEXP, SEXP y_dtSEXP, SEXP x_idxSEXP, SEXP y_idxSEXP, SEXP overlapSEXP) {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::traits::input_parameter< SEXP >::type x_dt(x_dtSEXP);
-    Rcpp::traits::input_parameter< SEXP >::type y_dt(y_dtSEXP);
-    Rcpp::traits::input_parameter< const IntegerVector& >::type x_idx(x_idxSEXP);
-    Rcpp::traits::input_parameter< const IntegerVector& >::type y_idx(y_idxSEXP);
-    Rcpp::traits::input_parameter< const CharacterVector& >::type overlap(overlapSEXP);
-    rcpp_result_gen = Rcpp::wrap(bind_by_rowid_cpp(x_dt, y_dt, x_idx, y_idx, overlap));
-    return rcpp_result_gen;
-END_RCPP
-}
 // bind_by_rowid_cpp_matches
-SEXP bind_by_rowid_cpp_matches(SEXP x_dt, SEXP y_dt, SEXP matches_dt, const CharacterVector& overlap);
-RcppExport SEXP _fuzzystring_bind_by_rowid_cpp_matches(SEXP x_dtSEXP, SEXP y_dtSEXP, SEXP matches_dtSEXP, SEXP overlapSEXP) {
+SEXP bind_by_rowid_cpp_matches(SEXP x_dt, SEXP y_dt, SEXP matches_dt, const CharacterVector& overlap, const CharacterVector& suffix);
+RcppExport SEXP _fuzzystring_bind_by_rowid_cpp_matches(SEXP x_dtSEXP, SEXP y_dtSEXP, SEXP matches_dtSEXP, SEXP overlapSEXP, SEXP suffixSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::traits::input_parameter< SEXP >::type x_dt(x_dtSEXP);
     Rcpp::traits::input_parameter< SEXP >::type y_dt(y_dtSEXP);
     Rcpp::traits::input_parameter< SEXP >::type matches_dt(matches_dtSEXP);
     Rcpp::traits::input_parameter< const CharacterVector& >::type overlap(overlapSEXP);
-    rcpp_result_gen = Rcpp::wrap(bind_by_rowid_cpp_matches(x_dt, y_dt, matches_dt, overlap));
+    Rcpp::traits::input_parameter< const CharacterVector& >::type suffix(suffixSEXP);
+    rcpp_result_gen = Rcpp::wrap(bind_by_rowid_cpp_matches(x_dt, y_dt, matches_dt, overlap, suffix));
+    return rcpp_result_gen;
+END_RCPP
+}
+// expand_match_indices_cpp
+List expand_match_indices_cpp(const List& x_lists, const List& y_lists);
+RcppExport SEXP _fuzzystring_expand_match_indices_cpp(SEXP x_listsSEXP, SEXP y_listsSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const List& >::type x_lists(x_listsSEXP);
+    Rcpp::traits::input_parameter< const List& >::type y_lists(y_listsSEXP);
+    rcpp_result_gen = Rcpp::wrap(expand_match_indices_cpp(x_lists, y_lists));
+    return rcpp_result_gen;
+END_RCPP
+}
+// match_edit_dist_cpp
+List match_edit_dist_cpp(const CharacterVector& x_vals, const CharacterVector& y_vals, int max_dist, const std::string& method, bool use_bytes, bool need_dist);
+RcppExport SEXP _fuzzystring_match_edit_dist_cpp(SEXP x_valsSEXP, SEXP y_valsSEXP, SEXP max_distSEXP, SEXP methodSEXP, SEXP use_bytesSEXP, SEXP need_distSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::traits::input_parameter< const CharacterVector& >::type x_vals(x_valsSEXP);
+    Rcpp::traits::input_parameter< const CharacterVector& >::type y_vals(y_valsSEXP);
+    Rcpp::traits::input_parameter< int >::type max_dist(max_distSEXP);
+    Rcpp::traits::input_parameter< const std::string& >::type method(methodSEXP);
+    Rcpp::traits::input_parameter< bool >::type use_bytes(use_bytesSEXP);
+    Rcpp::traits::input_parameter< bool >::type need_dist(need_distSEXP);
+    rcpp_result_gen = Rcpp::wrap(match_edit_dist_cpp(x_vals, y_vals, max_dist, method, use_bytes, need_dist));
     return rcpp_result_gen;
 END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_fuzzystring_bind_by_rowid_cpp", (DL_FUNC) &_fuzzystring_bind_by_rowid_cpp, 5},
-    {"_fuzzystring_bind_by_rowid_cpp_matches", (DL_FUNC) &_fuzzystring_bind_by_rowid_cpp_matches, 4},
+    {"_fuzzystring_bind_by_rowid_cpp_matches", (DL_FUNC) &_fuzzystring_bind_by_rowid_cpp_matches, 5},
+    {"_fuzzystring_expand_match_indices_cpp", (DL_FUNC) &_fuzzystring_expand_match_indices_cpp, 2},
+    {"_fuzzystring_match_edit_dist_cpp", (DL_FUNC) &_fuzzystring_match_edit_dist_cpp, 6},
     {NULL, NULL, 0}
 };
 

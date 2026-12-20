@@ -5,20 +5,17 @@ if (getRversion() >= "2.15.1") {
       ".I",
       ".N",
       ":=",
-      "rowid",
-      "key",
-      "name",
-      "newname",
-      "..by2",
-      "..extra_cols",
-      "N",
-      ".dummy",
-      "as.formula",
-      "_fuzzystring_bind_by_rowid_cpp",
-      "_fuzzystring_bind_by_rowid_cpp_matches",
+      "code",
       "grp",
       "nchars",
-      "value"
+      "row",
+      "value",
+      "x",
+      "y",
+      "i",
+      "_fuzzystring_bind_by_rowid_cpp_matches",
+      "_fuzzystring_expand_match_indices_cpp",
+      "_fuzzystring_match_edit_dist_cpp"
     )
   )
 }

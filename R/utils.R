@@ -30,17 +30,32 @@ fst_checked_cartesian_sizes <- function(x_len, y_len) {
   )
 }
 
+fst_validate_suffix <- function(suffix) {
+  valid <- is.character(suffix) &&
+    length(suffix) == 2L &&
+    !anyNA(suffix)
+  if (!valid) {
+    stop(
+      "`suffix` must be a character vector of length 2 without `NA`.",
+      call. = FALSE
+    )
+  }
+  suffix
+}
+
 fst_validate_join_inputs <- function(
   x,
   y,
   by,
   max_dist,
   ignore_case,
-  distance_col
+  distance_col,
+  suffix = c(".x", ".y")
 ) {
   if (!is.data.frame(x) || !is.data.frame(y)) {
     stop("`x` and `y` must be data frames.", call. = FALSE)
   }
+  fst_validate_suffix(suffix)
   if (
     !is.numeric(max_dist) ||
       length(max_dist) != 1L ||
@@ -69,7 +84,13 @@ fst_validate_join_inputs <- function(
         call. = FALSE
       )
     }
-    unavailable <- c("x", "y", "i", names(x), names(y))
+    overlap <- intersect(names(x), names(y))
+    renamed_overlap <- if (length(overlap)) {
+      c(paste0(overlap, suffix[1L]), paste0(overlap, suffix[2L]))
+    } else {
+      character(0)
+    }
+    unavailable <- c("x", "y", "i", names(x), names(y), renamed_overlap)
     if (distance_col %in% unavailable) {
       stop(
         "`distance_col` must not collide with input or internal columns.",
@@ -228,30 +249,4 @@ fst_ensure_distance_col <- function(ret, distance_col, mode) {
     }
   }
   ret
-}
-
-
-#' Drop row names (internal)
-#'
-#' Internal helper that removes row names from a \code{data.frame}-like object.
-#' This mirrors the behavior of the original implementation used to avoid
-#' propagating row names through join results.
-#'
-#' For \code{data.table}, row names are not normally used, but some operations
-#' may attach a \code{"rownames"} attribute. This helper normalizes the result
-#' by resetting that attribute to the internal "row names" representation.
-#'
-#' @param x A \code{data.frame} or \code{data.table}.
-#'
-#' @return \code{x} with row names removed/reset.
-#'
-#' @keywords internal
-#' @noRd
-fst_unrowwname <- function(x) {
-  if (data.table::is.data.table(x)) {
-    data.table::setattr(x, "rownames", .set_row_names(nrow(x)))
-  } else {
-    rownames(x) <- NULL
-  }
-  x
 }

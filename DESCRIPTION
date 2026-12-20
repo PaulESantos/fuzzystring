@@ -21,9 +21,9 @@ Description: Perform fuzzy joins on data frames using approximate string
     candidate planning avoids unnecessary distance evaluations in single-column
     string joins. Suitable for reconciling misspellings, inconsistent labels,
     and other near-match identifiers while optionally returning the computed
-    distance for each match. Bibliographic references include Van der Loo, M.
-    P. J. (2014) <https://CRAN.R-project.org/package=stringdist> and Robinson,
-    D. (2015) <https://github.com/dgrtwo/fuzzyjoin>.
+    distance for each match. Bibliographic references include the 'stringdist'
+    package documentation (2014) <https://CRAN.R-project.org/package=stringdist>
+    and Robinson, D. (2015) <https://github.com/dgrtwo/fuzzyjoin>.
 License: MIT + file LICENSE
 Depends:
     R (>= 4.1)
@@ -53,4 +53,4 @@ URL: https://github.com/PaulESantos/fuzzystring, https://paulesantos.github.io/f
 BugReports: https://github.com/PaulESantos/fuzzystring/issues
 VignetteBuilder: knitr
 Maintainer: Paul E. Santos Andrade <paulefrens@gmail.com>
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.1

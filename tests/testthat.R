@@ -7,6 +7,10 @@
 # * https://testthat.r-lib.org/articles/special-files.html
 
 if (requireNamespace("testthat", quietly = TRUE)) {
+  if (requireNamespace("data.table", quietly = TRUE)) {
+    data.table::setDTthreads(1)
+  }
+
   library(fuzzystring)
   testthat::test_check("fuzzystring")
 }

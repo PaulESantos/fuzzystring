@@ -8,6 +8,8 @@ This is a resubmission. In this version:
 * Ignored hidden agent skill directories (`.agents`) in `.Rbuildignore` to avoid notes.
 * Added strict input validation and regression tests for fuzzy joins.
 * Corrected distance reporting for multi-column joins.
+* Reworded the `stringdist` bibliographic reference in DESCRIPTION to avoid a false-positive spell-check note.
+* Limited `data.table` to one thread during tests to avoid CRAN pretest CPU/elapsed timing notes.
 
 ## R CMD check results
 

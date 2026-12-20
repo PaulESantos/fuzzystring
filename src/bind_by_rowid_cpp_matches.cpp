@@ -138,7 +138,8 @@ void append_extra_columns(List& out_list,
 SEXP bind_by_rowid_cpp_matches(SEXP x_dt,
                                SEXP y_dt,
                                SEXP matches_dt,
-                               const CharacterVector& overlap) {
+                               const CharacterVector& overlap,
+                               const CharacterVector& suffix) {
   DataFrame x_df(x_dt);
   DataFrame y_df(y_dt);
   DataFrame matches(matches_dt);
@@ -169,19 +170,51 @@ SEXP bind_by_rowid_cpp_matches(SEXP x_dt,
     out_list[nx_cols + j] = subset_column(y_df[j], y_idx);
   }
 
-  CharacterVector base_names(nx_cols + ny_cols);
+  std::unordered_set<std::string> overlap_set;
+  const int n_overlap = overlap.size();
+  if (n_overlap > 0) {
+    overlap_set.reserve(static_cast<size_t>(n_overlap) * 2U);
+    for (int i = 0; i < n_overlap; i++) {
+      SEXP elt = STRING_ELT(overlap, i);
+      if (elt != NA_STRING) {
+        overlap_set.insert(std::string(CHAR(elt)));
+      }
+    }
+  }
+
+  SEXP sx_elt = (suffix.size() >= 1) ? STRING_ELT(suffix, 0) : NA_STRING;
+  SEXP sy_elt = (suffix.size() >= 2) ? STRING_ELT(suffix, 1) : NA_STRING;
+  const std::string suffix_x = (sx_elt != NA_STRING)
+    ? std::string(CHAR(sx_elt))
+    : std::string(".x");
+  const std::string suffix_y = (sy_elt != NA_STRING)
+    ? std::string(CHAR(sy_elt))
+    : std::string(".y");
+
+  CharacterVector full_names(nx_cols + ny_cols + extra_count);
   CharacterVector x_names = x_df.names();
   CharacterVector y_names = y_df.names();
   for (int j = 0; j < nx_cols; j++) {
-    base_names[j] = x_names[j];
+    SEXP x_nm = STRING_ELT(x_names, j);
+    if (n_overlap > 0 && x_nm != NA_STRING) {
+      std::string nm(CHAR(x_nm));
+      if (overlap_set.find(nm) != overlap_set.end()) {
+        full_names[j] = nm + suffix_x;
+        continue;
+      }
+    }
+    full_names[j] = x_nm;
   }
   for (int j = 0; j < ny_cols; j++) {
-    base_names[nx_cols + j] = y_names[j];
-  }
-  CharacterVector full_names(nx_cols + ny_cols + extra_count);
-
-  for (int i = 0; i < base_names.size(); i++) {
-    full_names[i] = base_names[i];
+    SEXP y_nm = STRING_ELT(y_names, j);
+    if (n_overlap > 0 && y_nm != NA_STRING) {
+      std::string nm(CHAR(y_nm));
+      if (overlap_set.find(nm) != overlap_set.end()) {
+        full_names[nx_cols + j] = nm + suffix_y;
+        continue;
+      }
+    }
+    full_names[nx_cols + j] = y_nm;
   }
 
   append_extra_columns(out_list, full_names, matches, nx_cols + ny_cols);

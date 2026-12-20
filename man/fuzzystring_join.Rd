@@ -20,6 +20,7 @@ fuzzystring_join(
   mode = "inner",
   ignore_case = FALSE,
   distance_col = NULL,
+  suffix = c(".x", ".y"),
   ...
 )
 
@@ -57,6 +58,9 @@ vector of common names (e.g. \code{c("name")} ), or a named vector mapping
 \item{distance_col}{If not \code{NULL}, adds a column with this name containing
 the computed distance for each matched pair (or \code{NA} for unmatched rows
 in outer joins).}
+
+\item{suffix}{Length-2 character vector of suffixes appended to overlapping
+column names from \code{x} and \code{y}. Defaults to \code{c(".x", ".y")}.}
 
 \item{...}{Additional arguments passed to \code{\link[stringdist]{stringdist}}.}
 }

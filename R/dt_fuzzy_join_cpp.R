@@ -23,6 +23,8 @@
 #'   \code{y} (1-based row indices).
 #' @param mode One of \code{"inner"}, \code{"left"}, \code{"right"}, \code{"full"},
 #'   \code{"semi"}, or \code{"anti"}.
+#' @param suffix Length-2 character vector of suffixes appended to overlapping
+#'   column names from \code{x} and \code{y}. Defaults to \code{c(".x", ".y")}.
 #' @param ... Additional arguments passed to the matching function(s).
 #'
 #' @return A joined table that preserves the container class of \code{x}:
@@ -46,8 +48,7 @@
 #'   \item Column name conflicts with .x/.y suffixes
 #' }
 #'
-#' @importFrom stats as.formula
-#' @importFrom data.table as.data.table is.data.table copy setorder setnames CJ rbindlist melt dcast .I .N :=
+#' @importFrom data.table as.data.table is.data.table setorder CJ rbindlist .I .N :=
 #' @keywords internal
 fuzzystring_join_backend <- function(
   x,
@@ -58,9 +59,11 @@ fuzzystring_join_backend <- function(
   multi_match_fun = NULL,
   index_match_fun = NULL,
   mode = "inner",
+  suffix = c(".x", ".y"),
   ...
 ) {
   mode <- match.arg(mode, c("inner", "left", "right", "full", "semi", "anti"))
+  suffix <- fst_validate_suffix(suffix)
 
   non_nulls <- (!is.null(multi_match_fun)) +
     (!is.null(match_fun)) +
@@ -77,6 +80,7 @@ fuzzystring_join_backend <- function(
 
   restore_output_class <- function(out) {
     if (x_is_dt) {
+      data.table::setalloccol(out)
       return(out)
     }
 
@@ -138,69 +142,14 @@ fuzzystring_join_backend <- function(
   }
 
   expand_index_lists <- function(x_lists, y_lists) {
-    # Compute Cartesian product of index groups for matched values.
-    #
-    # When two values match (e.g., "Alice" from x matches "Alice" from y),
-    # all row pairs must be combined: if x has rows [1,3] and y has rows [2,5],
-    # the output includes pairs (1,2), (1,5), (3,2), (3,5).
-    #
-    # Args:
-    #   x_lists: list of integer vectors, each containing row indices for one value
-    #   y_lists: corresponding list for y table (same length as x_lists)
-    #
-    # Returns: list with components:
-    #   x: all row indices from x, repeated appropriately
-    #   y: all row indices from y, repeated appropriately
-    #   x_len, y_len: original group sizes (for validation/bookkeeping)
-
-    x_len <- lengths(x_lists)
-    y_len <- lengths(y_lists)
-
-    sizes <- fst_checked_cartesian_sizes(x_len, y_len)
-    rep_counts <- sizes$rep_counts
-    total_size <- sizes$total_size
-
-    if (total_size == 0L) {
-      return(list(x = integer(0), y = integer(0), x_len = x_len, y_len = y_len))
-    }
-
-    x_rep <- integer(total_size)
-    y_rep <- integer(total_size)
-
-    pos <- 1L
-    for (i in seq_along(x_lists)) {
-      lx <- x_len[i]
-      ly <- y_len[i]
-      if (lx > 0L && ly > 0L) {
-        n <- lx * ly
-        end_pos <- pos + n - 1L
-        # Repeat each x index ly times (expanding rows for all y in this group)
-        x_rep[pos:end_pos] <- rep.int(x_lists[[i]], times = ly)
-        # Repeat y indices each lx times (pairing each y with all x in this group)
-        y_rep[pos:end_pos] <- rep(y_lists[[i]], each = lx)
-        pos <- end_pos + 1L
-      }
-    }
-
-    list(x = x_rep, y = y_rep, x_len = x_len, y_len = y_len)
+    expand_match_indices_cpp(x_lists, y_lists)
   }
 
-  replicate_extras <- function(extra_dt, w, x_len, y_len) {
-    # Replicate extra columns (e.g., distance values) to match Cartesian product expansion.
-    # When matching produces n Cartesian product rows from one group, the extra column value
-    # (which is computed once per group) must be replicated n times.
-    #
-    # Args:
-    #   extra_dt: data.table with extra columns (e.g., distance values), one row per match
-    #   w: indices of matched groups (1-based, to index into extra_dt)
-    #   x_len, y_len: group sizes used to compute rep_counts = x_len * y_len
-    #
-    # Returns: expanded extra_dt with rows replicated according to Cartesian product sizes
+  replicate_extras <- function(extra_dt, w, rep_counts) {
     if (is.null(extra_dt)) {
       return(NULL)
     }
-    rep_counts <- x_len * y_len
-    if (sum(rep_counts) == 0L) {
+    if (!length(rep_counts) || sum(rep_counts) == 0L) {
       return(extra_dt[0])
     }
     idx <- rep.int(w, times = rep_counts)
@@ -214,9 +163,10 @@ fuzzystring_join_backend <- function(
     x_dt2,
     y_dt2,
     matches_dt,
-    overlap = character(0)
+    overlap = character(0),
+    suffix = c(".x", ".y")
   ) {
-    ret <- bind_by_rowid_cpp_matches(x_dt2, y_dt2, matches_dt, overlap)
+    ret <- bind_by_rowid_cpp_matches(x_dt2, y_dt2, matches_dt, overlap, suffix)
     if (!data.table::is.data.table(ret)) {
       ret <- data.table::as.data.table(ret)
     }
@@ -246,20 +196,21 @@ fuzzystring_join_backend <- function(
       )
     }
 
-    if (length(by2$x) > 1L) {
-      # Multi-column progressive short-circuiting matching
-      xcol <- by2$x[1L]
-      ycol <- by2$y[1L]
+    xcol <- by2$x[1L]
+    ycol <- by2$y[1L]
 
-      ix <- group_indices_1col(x_dt, xcol)
-      iy <- group_indices_1col(y_dt, ycol)
+    ix <- group_indices_1col(x_dt, xcol)
+    iy <- group_indices_1col(y_dt, ycol)
 
-      ux <- ix[[xcol]]
-      uy <- iy[[ycol]]
+    ux <- ix[[xcol]]
+    uy <- iy[[ycol]]
 
-      n_x <- length(ux)
-      n_y <- length(uy)
+    n_x <- length(ux)
+    n_y <- length(uy)
 
+    if (n_x == 0L || n_y == 0L) {
+      matches <- data.table::data.table(x = integer(0), y = integer(0))
+    } else {
       mf <- if (!is.null(names(mf_list))) mf_list[[xcol]] else mf_list[[1L]]
 
       m <- mf(rep(ux, times = n_y), rep(uy, each = n_x), ...)
@@ -297,136 +248,78 @@ fuzzystring_join_backend <- function(
           extra_rep <- replicate_extras(
             extra_dt,
             w + 1L,
-            expd$x_len,
-            expd$y_len
+            expd$rep_counts
           )
           matches <- data.table::as.data.table(cbind(matches, extra_rep))
         }
       }
+    }
 
-      if (nrow(matches) > 0L) {
-        for (i in 2:length(by2$x)) {
-          xcol <- by2$x[i]
-          ycol <- by2$y[i]
+    if (length(by2$x) > 1L && nrow(matches) > 0L) {
+      for (i in 2:length(by2$x)) {
+        xcol <- by2$x[i]
+        ycol <- by2$y[i]
 
-          # Extract actual values for candidate row pairs
-          v1 <- x_dt[[xcol]][matches$x]
-          v2 <- y_dt[[ycol]][matches$y]
+        # Extract actual values for candidate row pairs
+        v1 <- x_dt[[xcol]][matches$x]
+        v2 <- y_dt[[ycol]][matches$y]
 
-          mf <- if (!is.null(names(mf_list))) mf_list[[xcol]] else mf_list[[i]]
-          m <- mf(v1, v2, ...)
+        mf <- if (!is.null(names(mf_list))) mf_list[[xcol]] else mf_list[[i]]
+        m <- mf(v1, v2, ...)
 
-          extra_dt <- NULL
-          if (data.table::is.data.table(m) || is.data.frame(m)) {
-            m_dt <- data.table::as.data.table(m)
-            if (ncol(m_dt) > 1L) {
-              extra_dt <- m_dt[, -1, with = FALSE]
-            }
-            m <- m_dt[[1]]
+        extra_dt <- NULL
+        if (data.table::is.data.table(m) || is.data.frame(m)) {
+          m_dt <- data.table::as.data.table(m)
+          if (ncol(m_dt) > 1L) {
+            extra_dt <- m_dt[, -1, with = FALSE]
           }
+          m <- m_dt[[1]]
+        }
 
-          if (!is.logical(m)) {
-            stop(
-              "match_fun must return logical or a data.frame/data.table whose first column is logical.",
-              call. = FALSE
-            )
-          }
+        if (!is.logical(m)) {
+          stop(
+            "match_fun must return logical or a data.frame/data.table whose first column is logical.",
+            call. = FALSE
+          )
+        }
 
-          keep <- which(m)
-          if (length(keep) == 0L) {
-            matches <- data.table::data.table(x = integer(0), y = integer(0))
-            break
-          }
+        keep <- which(m)
+        if (length(keep) == 0L) {
+          matches <- data.table::data.table(x = integer(0), y = integer(0))
+          break
+        }
 
-          matches <- matches[keep]
+        matches <- matches[keep]
 
-          if (!is.null(extra_dt)) {
-            extra_rep <- extra_dt[keep]
-            shared_extra <- intersect(
-              setdiff(names(matches), c("x", "y")),
-              names(extra_rep)
-            )
-            for (extra_col in shared_extra) {
-              if (
-                !is.numeric(matches[[extra_col]]) ||
-                  !is.numeric(extra_rep[[extra_col]])
-              ) {
-                stop(
-                  "Repeated match metadata columns must be numeric.",
-                  call. = FALSE
-                )
-              }
-              data.table::set(
-                matches,
-                j = extra_col,
-                value = pmax(matches[[extra_col]], extra_rep[[extra_col]])
+        if (!is.null(extra_dt)) {
+          extra_rep <- extra_dt[keep]
+          shared_extra <- intersect(
+            setdiff(names(matches), c("x", "y")),
+            names(extra_rep)
+          )
+          for (extra_col in shared_extra) {
+            if (
+              !is.numeric(matches[[extra_col]]) ||
+                !is.numeric(extra_rep[[extra_col]])
+            ) {
+              stop(
+                "Repeated match metadata columns must be numeric.",
+                call. = FALSE
               )
             }
-            new_extra <- setdiff(names(extra_rep), shared_extra)
-            if (length(new_extra)) {
-              matches <- data.table::as.data.table(cbind(
-                matches,
-                extra_rep[, new_extra, with = FALSE]
-              ))
-            }
+            data.table::set(
+              matches,
+              j = extra_col,
+              value = pmax(matches[[extra_col]], extra_rep[[extra_col]])
+            )
           }
-        }
-      }
-    } else {
-      # Single-column match: remains exactly as original (fastest path for 1 col)
-      xcol <- by2$x[1L]
-      ycol <- by2$y[1L]
-
-      ix <- group_indices_1col(x_dt, xcol)
-      iy <- group_indices_1col(y_dt, ycol)
-
-      ux <- ix[[xcol]]
-      uy <- iy[[ycol]]
-
-      n_x <- length(ux)
-      n_y <- length(uy)
-
-      mf <- if (!is.null(names(mf_list))) mf_list[[xcol]] else mf_list[[1L]]
-
-      m <- mf(rep(ux, times = n_y), rep(uy, each = n_x), ...)
-
-      extra_dt <- NULL
-      if (data.table::is.data.table(m) || is.data.frame(m)) {
-        m_dt <- data.table::as.data.table(m)
-        if (ncol(m_dt) > 1L) {
-          extra_dt <- m_dt[, -1, with = FALSE]
-        }
-        m <- m_dt[[1]]
-      }
-
-      if (!is.logical(m)) {
-        stop(
-          "match_fun must return logical or a data.frame/data.table whose first column is logical.",
-          call. = FALSE
-        )
-      }
-
-      w <- which(m) - 1L
-      if (length(w) == 0L) {
-        matches <- data.table::data.table(x = integer(0), y = integer(0))
-      } else {
-        gx <- (w %% n_x) + 1L
-        gy <- (w %/% n_x) + 1L
-
-        x_lists <- ix$indices[gx]
-        y_lists <- iy$indices[gy]
-
-        expd <- expand_index_lists(x_lists, y_lists)
-        matches <- data.table::data.table(x = expd$x, y = expd$y)
-
-        if (!is.null(extra_dt)) {
-          extra_rep <- replicate_extras(
-            extra_dt,
-            w + 1L,
-            expd$x_len,
-            expd$y_len
-          )
-          matches <- data.table::as.data.table(cbind(matches, extra_rep))
+          new_extra <- setdiff(names(extra_rep), shared_extra)
+          if (length(new_extra)) {
+            matches <- data.table::as.data.table(cbind(
+              matches,
+              extra_rep[, new_extra, with = FALSE]
+            ))
+          }
         }
       }
     }
@@ -444,7 +337,7 @@ fuzzystring_join_backend <- function(
     n_y <- nrow(uy)
 
     if (n_x == 0L || n_y == 0L) {
-      matches <- data.table::data.table(x = numeric(0), y = numeric(0))
+      matches <- data.table::data.table(x = integer(0), y = integer(0))
     } else {
       grid <- data.table::CJ(ix = seq_len(n_x), iy = seq_len(n_y))
       ux_in <- ux[grid$ix, , drop = FALSE]
@@ -468,7 +361,7 @@ fuzzystring_join_backend <- function(
       }
 
       if (sum(m) == 0L) {
-        matches <- data.table::data.table(x = numeric(0), y = numeric(0))
+        matches <- data.table::data.table(x = integer(0), y = integer(0))
       } else {
         keep <- which(m)
         x_lists <- ix$indices[grid$ix[keep]]
@@ -478,7 +371,7 @@ fuzzystring_join_backend <- function(
         matches <- data.table::data.table(x = expd$x, y = expd$y)
 
         if (!is.null(extra_dt)) {
-          extra_rep <- replicate_extras(extra_dt, keep, expd$x_len, expd$y_len)
+          extra_rep <- replicate_extras(extra_dt, keep, expd$rep_counts)
           matches <- data.table::as.data.table(cbind(matches, extra_rep))
         }
       }
@@ -530,19 +423,9 @@ fuzzystring_join_backend <- function(
 
   # --- preparar renombres y completar índices según modo ---------------------
 
-  data.table::setorder(matches, x, y)
+  data.table::setorder(matches, x, y, na.last = TRUE)
 
   overlap <- intersect(names(x_dt), names(y_dt))
-  if (length(overlap) > 0L) {
-    if (data.table::is.data.table(x)) {
-      x_dt <- data.table::copy(x_dt)
-    }
-    if (data.table::is.data.table(y)) {
-      y_dt <- data.table::copy(y_dt)
-    }
-    data.table::setnames(x_dt, overlap, paste0(overlap, ".x"))
-    data.table::setnames(y_dt, overlap, paste0(overlap, ".y"))
-  }
 
   if (mode == "left") {
     allx <- data.table::data.table(x = seq_len(nrow(x_dt)))
@@ -571,14 +454,12 @@ fuzzystring_join_backend <- function(
         fill = TRUE
       )
     }
-    data.table::setorder(matches, x, y)
+    data.table::setorder(matches, x, y, na.last = TRUE)
   }
 
   # --- construir resultado final usando C++ ---------------------------------
 
-  ret <- bind_by_rowid_cpp_wrapper(x_dt, y_dt, matches, overlap)
-  ret <- fst_ensure_distance_col(ret, distance_col = NULL, mode = mode)
+  ret <- bind_by_rowid_cpp_wrapper(x_dt, y_dt, matches, overlap, suffix)
 
   restore_output_class(ret)
 }
-#

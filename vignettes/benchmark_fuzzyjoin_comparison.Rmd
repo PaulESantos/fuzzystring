@@ -125,22 +125,33 @@ ranking_table <- method_ranking %>%
   )
 
 overall_ratio <- mean(wide_summary$runtime_ratio)
+median_ratio <- stats::median(wide_summary$runtime_ratio)
+n_faster <- sum(wide_summary$runtime_ratio > 1)
+top_method <- as.character(method_ranking$method_label[1])
+top_ratio <- method_ranking$avg_runtime_ratio[1]
 ```
 
 ## Overview
 
 This vignette documents the benchmark used to compare **fuzzyjoin** with the
-`fuzzystring_join()` reimplementation in **fuzzystring**. The benchmark code is
+`fuzzystring_join()` implementation in **fuzzystring**. The benchmark code is
 shown for reproducibility, but it is **not executed** when this vignette is
 built. Instead, the analysis below reads the precomputed CSV snapshot bundled in
 `inst/extdata/rbase_string_benchmark.csv`.
 
 The benchmark covers 10 distance methods, 3 sample sizes (`250`, `500`, and
-`750`), and 10 repetitions per implementation. Across
-`r nrow(wide_summary)` method-size combinations, **fuzzystring** is faster in
-every case. The mean runtime ratio is `r sprintf("%.2f", overall_ratio)`x,
-meaning that, on average, `fuzzyjoin` takes almost four times as long as the
-reimplemented `fuzzystring` path on this benchmark snapshot.
+`750`), and 5 repetitions per implementation (`r nrow(results_raw)` total runs).
+Across `r nrow(wide_summary)` method-size combinations, **fuzzystring** is
+faster in `r n_faster` of `r nrow(wide_summary)` cases, achieving an overall
+mean speedup of **`r sprintf("%.2f", overall_ratio)`x** (median
+**`r sprintf("%.2f", median_ratio)`x**), led by `r top_method` at an average of
+**`r sprintf("%.2f", top_ratio)`x** faster than `fuzzyjoin`.
+
+This snapshot also makes clear where our optimization work is **still ongoing**:
+while the compiled C++ edit-distance engine and $O(N + M)$ phonetic join deliver
+order-of-magnitude gains on edit-distance and Soundex workloads, the q-gram
+family (`qgram`, `cosine`, and `jaccard`) remains the next priority for
+dedicated native optimization.
 
 ## Benchmark Script
 
@@ -158,15 +169,15 @@ samp_sizes <- c(250, 500, 750)
 seed <- 2016
 
 params <- list(
-  list(method = "osa",     mode = "inner", max_dist = 1,   q = 0),
-  list(method = "lv",      mode = "inner", max_dist = 1,   q = 0),
-  list(method = "dl",      mode = "inner", max_dist = 1,   q = 0),
-  list(method = "hamming", mode = "inner", max_dist = 1,   q = 0),
-  list(method = "lcs",     mode = "inner", max_dist = 1,   q = 0),
-  list(method = "qgram",   mode = "inner", max_dist = 2,   q = 2),
-  list(method = "cosine",  mode = "inner", max_dist = 0.5, q = 2),
+  list(method = "osa", mode = "inner", max_dist = 1, q = 0),
+  list(method = "lv", mode = "inner", max_dist = 1, q = 0),
+  list(method = "dl", mode = "inner", max_dist = 1, q = 0),
+  list(method = "hamming", mode = "inner", max_dist = 1, q = 0),
+  list(method = "lcs", mode = "inner", max_dist = 1, q = 0),
+  list(method = "qgram", mode = "inner", max_dist = 2, q = 2),
+  list(method = "cosine", mode = "inner", max_dist = 0.5, q = 2),
   list(method = "jaccard", mode = "inner", max_dist = 0.5, q = 2),
-  list(method = "jw",      mode = "inner", max_dist = 0.5, q = 0),
+  list(method = "jw", mode = "inner", max_dist = 0.5, q = 0),
   list(method = "soundex", mode = "inner", max_dist = 0.5, q = 0)
 )
 
@@ -191,43 +202,43 @@ for (p in params) {
       fuzzyjoin = {
         fuzzy_res <- stringdist_join(
           sub_misspellings, words,
-          by         = c(misspelling = "word"),
-          method     = p$method,
-          mode       = p$mode,
-          max_dist   = p$max_dist,
-          q          = p$q
+          by = c(misspelling = "word"),
+          method = p$method,
+          mode = p$mode,
+          max_dist = p$max_dist,
+          q = p$q
         )
       },
       fuzzystring = {
         fuzzystring_res <- fuzzystring_join(
           sub_misspellings, words,
-          by       = c(misspelling = "word"),
-          method   = p$method,
-          mode     = p$mode,
+          by = c(misspelling = "word"),
+          method = p$method,
+          mode = p$mode,
           max_dist = p$max_dist,
-          q        = p$q
+          q = p$q
         )
       },
-      times = 10
+      times = 5
     )
 
     # Verify that both implementations return the same result.
     fuzzy_res <- stringdist_join(
       sub_misspellings, words,
-      by       = c(misspelling = "word"),
-      method   = p$method,
-      mode     = p$mode,
+      by = c(misspelling = "word"),
+      method = p$method,
+      mode = p$mode,
       max_dist = p$max_dist,
-      q        = p$q
+      q = p$q
     )
 
     fuzzystring_res <- fuzzystring_join(
       sub_misspellings, words,
-      by       = c(misspelling = "word"),
-      method   = p$method,
-      mode     = p$mode,
+      by = c(misspelling = "word"),
+      method = p$method,
+      mode = p$mode,
       max_dist = p$max_dist,
-      q        = p$q
+      q = p$q
     )
 
     if (!isTRUE(all.equal(fuzzy_res, fuzzystring_res)) && p$method != "soundex") {
@@ -242,7 +253,6 @@ for (p in params) {
     results <- rbind(results, df)
   }
 }
-
 ```
 
 ## Results
@@ -270,7 +280,7 @@ ggplot(
   aes(x = comparisons_label, y = time_seconds, fill = implementation)
 ) +
   geom_col(position = position_dodge(width = 0.75), width = 0.65) +
-  facet_wrap(~ method_label, scales = "free_y") +
+  facet_wrap(~method_label, scales = "free_y") +
   labs(
     title = "Mean runtime by distance method",
     x = "Candidate comparisons (millions)",
@@ -295,16 +305,27 @@ ggplot(
 ### Relative Runtime
 
 Values above 1 indicate that **fuzzystring** is faster than **fuzzyjoin** for
-the same method and workload size.
+the same method and workload size. Bars are colored by whether **fuzzystring**
+is currently ahead (`>= 1`, green) or still a target for upcoming optimization
+(`< 1`, orange).
 
 ```{r relative-runtime-plot}
 ggplot(
   wide_summary,
-  aes(x = comparisons_label, y = runtime_ratio)
+  aes(
+    x = comparisons_label,
+    y = runtime_ratio,
+    fill = runtime_ratio >= 1
+  )
 ) +
-  geom_col(fill = "#D95F02", width = 0.55) +
+  geom_col(width = 0.55) +
   geom_hline(yintercept = 1, linetype = "dashed", color = "gray40") +
-  facet_wrap(~ method_label, scales = "free_y") +
+  facet_wrap(~method_label, scales = "free_y") +
+  scale_fill_manual(
+    values = c("TRUE" = "#1B9E77", "FALSE" = "#D95F02"),
+    labels = c("TRUE" = "fuzzystring faster (>= 1x)", "FALSE" = "Next optimization target (< 1x)"),
+    name = NULL
+  ) +
   labs(
     title = "Relative runtime against fuzzystring",
     subtitle = "Values above 1 mean fuzzystring is faster than fuzzyjoin",
@@ -315,7 +336,7 @@ ggplot(
   theme_minimal(base_size = 14) +
   theme(
     strip.text = element_text(face = "bold"),
-    legend.position = "none",
+    legend.position = "bottom",
     plot.title = element_text(face = "bold", hjust = 0.5),
     plot.subtitle = element_text(hjust = 0.5),
     axis.text.x = element_text(angle = 30, hjust = 1)
@@ -324,12 +345,36 @@ ggplot(
 
 ## Interpretation
 
-This benchmark snapshot supports the same conclusion across all methods tested:
-the **fuzzystring** reimplementation is consistently faster than **fuzzyjoin**
-for the workloads covered here.
+This updated benchmark snapshot highlights two clear tiers of performance across
+the 10 string distance metrics:
 
-The largest average gains appear in Hamming, Levenshtein, OSA, and
-Damerau-Levenshtein, while cosine, q-gram, jaccard, and soundex still show a
-clear but smaller improvement. In other words, the reimplemented path does not
-only match `fuzzyjoin` functionally; it also improves runtime across every
-benchmarked method-size combination in this snapshot.
+- **Order-of-magnitude gains on edit-distance and phonetic joins:** Soundex
+  averages **`r sprintf("%.1f", method_ranking$avg_runtime_ratio[method_ranking$method_label == "Soundex"])`x**
+  faster thanks to an $O(N + M)$ keyed phonetic join, while OSA, Levenshtein,
+  Damerau-Levenshtein, LCS, and Hamming each average **22x–25x** faster via the
+  compiled C++ banded DP engine with 64-bit character-bitmask prefiltering and
+  prefix/suffix trimming. Jaro-Winkler also improves substantially, reaching
+  **`r sprintf("%.1f", method_ranking$avg_runtime_ratio[method_ranking$method_label == "Jaro-Winkler"])`x**
+  faster on average (up to 7x at 15.1M candidate comparisons).
+- **Clear headroom remaining in q-gram metrics:** `cosine`, `jaccard`, and
+  `qgram` currently sit near parity (`0.82x–0.95x`) because they still delegate
+  dense pairwise evaluation to `stringdist::stringdistmatrix()` rather than a
+  thresholded native index.
+
+## Ongoing Optimization Roadmap
+
+Our performance work on **fuzzystring** is actively continuing. Having closed
+the major bottlenecks in edit-distance matching, phonetic matching, C++ result
+assembly, and multi-column join ordering, the next optimization milestones focus
+directly on the remaining gaps visible in this benchmark:
+
+1. **Q-gram family acceleration (`qgram`, `cosine`, `jaccard`):** replace dense
+   pairwise matrix evaluation with a compiled C++ q-gram inverted index and
+   length/norm bounds so only candidate pairs that can satisfy `max_dist` are
+   scored.
+2. **Native thresholded Jaro-Winkler (`jw`):** implement a compiled C++ matcher
+   with prefix/length pruning and early exit to push Jaro-Winkler closer to the
+   20x+ tier achieved by edit-distance methods.
+3. **Continued memory and ergonomics improvements:** reduce intermediate
+   allocations on very wide outer joins and expand multi-column threshold
+   flexibility without sacrificing `data.table` and `tibble` compatibility.

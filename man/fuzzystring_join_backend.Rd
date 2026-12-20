@@ -13,6 +13,7 @@ fuzzystring_join_backend(
   multi_match_fun = NULL,
   index_match_fun = NULL,
   mode = "inner",
+  suffix = c(".x", ".y"),
   ...
 )
 }
@@ -43,6 +44,9 @@ is logical) indicating which rows match.}
 
 \item{mode}{One of \code{"inner"}, \code{"left"}, \code{"right"}, \code{"full"},
 \code{"semi"}, or \code{"anti"}.}
+
+\item{suffix}{Length-2 character vector of suffixes appended to overlapping
+column names from \code{x} and \code{y}. Defaults to \code{c(".x", ".y")}.}
 
 \item{...}{Additional arguments passed to the matching function(s).}
 }
